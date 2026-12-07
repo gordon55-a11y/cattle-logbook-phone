@@ -49,10 +49,6 @@ export function idbStore(name = "cattle-phone") {
   };
 }
 
-/**
- * Notes queued against the practice file must not be sent to the live book.
- * They stay in that older phone store, under setAside, and the queue is emptied.
- */
 export async function setAsidePracticeQueue(store) {
   const saved = await store.load();
   if (!saved || typeof saved !== "object") return { count: 0, texts: [] };
