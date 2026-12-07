@@ -806,7 +806,7 @@ function onInput(event) {
   const frame = stack[stack.length - 1];
   const el = event.target;
   if (!frame || !el) return;
-  if (el.dataset?.digits != null && el.name !== "calfTag" && "value" in el) {
+  if (el.dataset?.digits != null && "value" in el) {
     const clean = digitsOnly(el.value);
     if (el.value !== clean) el.value = clean;
   }
