@@ -2,7 +2,7 @@ import { createAuth } from "./auth.mjs";
 import { clientIdIsPlaceholder } from "./config.mjs";
 import { createGraphDrive } from "./graph.mjs";
 import { createLocalDrive } from "./local-drive.mjs";
-import { BOOK_PATH } from "./path-guard.mjs";
+import { BOOK_PATH, LIVE_PATH, PRACTICE_PATH, storeNameForPath } from "./path-guard.mjs";
 import {
   activeAnimals,
   categoryLabel,
@@ -984,13 +984,15 @@ async function boot() {
       return;
     }
     mode = "microsoft";
-    try {
-      const aside = await setAsidePracticeQueue(idbStore("cattle-phone-practice"));
-      if (aside.count) {
-        asideNote = "Notes waiting from the practice book were kept on this phone and were not sent to the live book.";
+    if (BOOK_PATH === LIVE_PATH) {
+      try {
+        const aside = await setAsidePracticeQueue(idbStore(storeNameForPath(PRACTICE_PATH)));
+        if (aside.count) {
+          asideNote = "Notes waiting from the practice book were kept on this phone and were not sent to the live book.";
+        }
+      } catch {
+        asideNote = "";
       }
-    } catch {
-      asideNote = "";
     }
     const drive = createGraphDrive({
       fetch: window.fetch.bind(window),
@@ -999,7 +1001,7 @@ async function boot() {
     });
     sync = createSync({
       drive,
-      store: idbStore("cattle-phone-live"),
+      store: idbStore(storeNameForPath(BOOK_PATH)),
       online: isOnline,
     });
     view = await sync.init();

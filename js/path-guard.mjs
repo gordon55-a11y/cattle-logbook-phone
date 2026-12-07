@@ -1,16 +1,9 @@
-/** The herd file the computer uses. */
 export const LIVE_PATH = "/Cattle Logbook/cattle-logbook-data.json";
-
-/**
- * Practice copy. Not used while BOOK_PATH is the live file.
- * To switch the phone back to practice, set BOOK_PATH to PRACTICE_PATH and publish again.
- */
 export const PRACTICE_PATH = "/Cattle Logbook/phone-practice/cattle-logbook-data.json";
-
-/** The only file this phone may open or save. */
 export const BOOK_PATH = LIVE_PATH;
 
 const GRAPH_ROOT = "https://graph.microsoft.com/v1.0/me/drive/root:";
+const GRAPH_PATH_PREFIX = "/v1.0/me/drive/root:/";
 
 export class PracticeOnlyError extends Error {
   constructor(message) {
@@ -43,11 +36,19 @@ export function normalizeDrivePath(input) {
   return `/${parts.join("/")}`;
 }
 
-/** Accept only BOOK_PATH. Every other file, including the practice copy, is refused. */
+export function storeNameForPath(input = BOOK_PATH) {
+  const path = normalizeDrivePath(input);
+  if (path.toLowerCase() === LIVE_PATH.toLowerCase()) return "cattle-phone-live";
+  if (path.toLowerCase() === PRACTICE_PATH.toLowerCase()) return "cattle-phone-practice";
+  throw new PracticeOnlyError("This phone only opens the configured herd file.");
+}
+
 export function assertBookFile(input) {
   const path = normalizeDrivePath(input);
   if (path.toLowerCase() !== BOOK_PATH.toLowerCase()) {
-    throw new PracticeOnlyError("This phone only opens the live book.");
+    throw new PracticeOnlyError(
+      BOOK_PATH === LIVE_PATH ? "This phone only opens the live book." : "This phone only opens the practice copy."
+    );
   }
   return BOOK_PATH;
 }
@@ -68,27 +69,34 @@ export function bookContentUrl() {
   return `${bookItemUrl()}:/content`;
 }
 
-/** Reject any Graph address that is not the one herd file. */
 export function assertGraphUrl(url) {
-  const decoded = (() => {
-    try {
-      return decodeURIComponent(String(url));
-    } catch {
-      return String(url);
-    }
-  })();
-  if (!decoded.startsWith("https://graph.microsoft.com/")) {
+  let parsed;
+  try {
+    parsed = new URL(String(url));
+  } catch {
     throw new PracticeOnlyError("Unexpected address.");
   }
-  const marker = "root:";
-  const at = decoded.indexOf(marker);
-  if (at < 0) throw new PracticeOnlyError("Unexpected address.");
-  let rest = decoded.slice(at + marker.length);
-  if (rest.startsWith("/")) rest = rest.slice(1);
-  const pathPart = rest.split(":/")[0].split("?")[0];
-  const normalized = normalizeDrivePath(`/${pathPart}`);
-  if (normalized.toLowerCase() !== BOOK_PATH.toLowerCase()) {
-    throw new PracticeOnlyError("This phone only opens the live book.");
+  if (
+    parsed.protocol !== "https:" ||
+    parsed.hostname !== "graph.microsoft.com" ||
+    parsed.port !== "" ||
+    parsed.username !== "" ||
+    parsed.password !== "" ||
+    parsed.search !== "" ||
+    parsed.hash !== ""
+  ) {
+    throw new PracticeOnlyError("Unexpected address.");
   }
+  if (!parsed.pathname.startsWith(GRAPH_PATH_PREFIX)) {
+    throw new PracticeOnlyError("Unexpected address.");
+  }
+  const rest = parsed.pathname.slice(GRAPH_PATH_PREFIX.length);
+  const actionAt = rest.indexOf(":/");
+  const pathPart = actionAt >= 0 ? rest.slice(0, actionAt) : rest;
+  const suffix = actionAt >= 0 ? rest.slice(actionAt) : "";
+  if (suffix !== "" && suffix !== ":/content") {
+    throw new PracticeOnlyError("Unexpected address.");
+  }
+  assertBookFile(`/${pathPart}`);
   return String(url);
 }

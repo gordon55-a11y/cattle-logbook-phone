@@ -24,10 +24,6 @@ export class SignInNeededError extends Error {
 
 const MAX_BYTES = 3_500_000;
 
-/**
- * Microsoft Graph for the one herd file.
- * Every address is checked before fetch. No other file is requested.
- */
 export function createGraphDrive({ fetch: fetchImpl, getToken, path }) {
   assertBookFile(path);
   const fetchFn = fetchImpl;
