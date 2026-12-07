@@ -1,11 +1,11 @@
-/* Caches the phone page only. The herd file is never cached here. */
-const CACHE = "cattle-phone-shell-v12";
+const VERSION = "12";
+const CACHE = `cattle-phone-shell-v${VERSION}`;
 const SHELL = [
   "./index.html",
   "./setup.html",
   "./manifest.webmanifest",
-  "./css/app.css?v=12",
-  "./js/app.mjs?v=12",
+  `./css/app.css?v=${VERSION}`,
+  `./js/app.mjs?v=${VERSION}`,
   "./js/auth.mjs",
   "./js/book.mjs",
   "./js/clone.mjs",

@@ -18,8 +18,7 @@ import { sampleBook } from "./sample.mjs";
 import { idbStore, setAsidePracticeQueue } from "./store.mjs";
 import { createSync } from "./sync.mjs";
 
-/** Shown on the home screen. Bump this with the service-worker cache. */
-const APP_VERSION = "12";
+const APP_VERSION = new URL(import.meta.url).searchParams.get("v") || "";
 
 const main = document.querySelector("#main");
 const titleEl = document.querySelector("#title");
@@ -300,7 +299,7 @@ function homeScreen() {
       ${recentEvents()}
     </div>
     <button type="button" class="linkish" data-action="${sendAction}" id="send-now">${sendLabel}</button>
-    <p class="app-version">${mode === "practice" ? "" : `<span class="book-label">Live book</span> `}Version ${APP_VERSION}</p>`;
+    <p class="app-version">${mode === "practice" ? "" : `<span class="book-label">Live book</span> `}${APP_VERSION ? `Version ${escapeHtml(APP_VERSION)}` : ""}</p>`;
 }
 
 function placeMenus(prefix, params) {
