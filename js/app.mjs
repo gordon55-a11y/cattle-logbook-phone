@@ -13,7 +13,7 @@ import {
   localToday,
   logbookHeadcount,
 } from "./rules.mjs";
-import { indexPlaces, matchesPlace } from "./find-filter.mjs";
+import { indexPlaces, matchesPlace, placesFromSnapshot } from "./find-filter.mjs";
 import { sampleBook } from "./sample.mjs";
 import { idbStore, setAsidePracticeQueue } from "./store.mjs";
 import { createSync } from "./sync.mjs";
@@ -64,33 +64,6 @@ let sortedCacheBook = null;
 let sortedCache = null;
 let placeCacheBook = null;
 let placeCache = null;
-
-function placesFromSnapshot(saved) {
-  const farms = Array.isArray(saved?.farms) ? saved.farms : [];
-  const paddocks = Array.isArray(saved?.paddocks) ? saved.paddocks : [];
-  const byFarm = saved?.byFarm && typeof saved.byFarm === "object" ? saved.byFarm : {};
-  return {
-    farms,
-    paddocks,
-    paddocksFor(farm) {
-      if (!farm) return paddocks;
-      const list = byFarm[farm];
-      return Array.isArray(list) ? list : [];
-    },
-  };
-}
-
-function farms() {
-  const fromBook = [...new Set(book().cattle.map((animal) => String(animal.farm || "").trim()).filter(Boolean))].sort();
-  if (fromBook.length) return fromBook;
-  return view?.placeLists?.farms || [];
-}
-
-function paddocks() {
-  const fromBook = [...new Set(book().cattle.map((animal) => String(animal.paddock || "").trim()).filter(Boolean))].sort();
-  if (fromBook.length) return fromBook;
-  return view?.placeLists?.paddocks || [];
-}
 
 function places() {
   const current = view?.book;
@@ -177,8 +150,9 @@ function refreshPlaceAnimals(frame) {
 }
 
 function datalists() {
-  const farmOptions = farms().map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
-  const paddockOptions = paddocks().map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
+  const located = places();
+  const farmOptions = located.farms.map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
+  const paddockOptions = located.paddocks.map((name) => `<option value="${escapeHtml(name)}"></option>`).join("");
   return `<datalist id="farm-names">${farmOptions}</datalist><datalist id="paddock-names">${paddockOptions}</datalist>`;
 }
 
@@ -420,7 +394,7 @@ function calvingScreen(params) {
       </label>
       <p class="hint">The calf is added in the mother’s paddock. A heifer’s first calf makes her a cow. The same tag, sex, and paddock is refused.</p>
       <button type="submit" class="save">Save calving</button>
-    </form>${datalists()}`;
+    </form>`;
 }
 
 function treatmentScreen(params) {

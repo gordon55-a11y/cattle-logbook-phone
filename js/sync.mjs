@@ -3,7 +3,7 @@ import { emptyBook, normalizeBook } from "./book.mjs";
 import { logCalving, logCount, logMovement, logTreatment } from "./book.mjs";
 import { mergeBook } from "./merge.mjs";
 import { createIdFactory } from "./clone.mjs";
-import { indexPlaces } from "./find-filter.mjs";
+import { snapshotPlaces } from "./find-filter.mjs";
 import { activeAnimals } from "./rules.mjs";
 
 function withholdGroups(merged, pending, remoteBook) {
@@ -81,10 +81,7 @@ export function createSync({
   }
 
   function rememberPlaces() {
-    const indexed = indexPlaces(activeAnimals(state.local || emptyBook()));
-    const byFarm = {};
-    for (const farm of indexed.farms) byFarm[farm] = indexed.paddocksFor(farm);
-    state.placeLists = { farms: indexed.farms, paddocks: indexed.paddocks, byFarm };
+    state.placeLists = snapshotPlaces(activeAnimals(state.local || emptyBook()));
   }
 
   async function persist() {
