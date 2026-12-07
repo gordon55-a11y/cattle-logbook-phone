@@ -1,6 +1,5 @@
 import { clone } from "./clone.mjs";
-import { emptyBook, normalizeBook } from "./book.mjs";
-import { logCalving, logCount, logMovement, logTreatment } from "./book.mjs";
+import { emptyBook, logCalving, logCount, logMovement, logTreatment, markPhone, normalizeBook } from "./book.mjs";
 import { mergeBook } from "./merge.mjs";
 import { createIdFactory } from "./clone.mjs";
 import { snapshotPlaces } from "./find-filter.mjs";
@@ -31,19 +30,19 @@ function withholdGroups(merged, pending, remoteBook) {
 function reapplyGroup(book, group, iso) {
   const next = normalizeBook(book);
   for (const animal of group.localCattle || []) {
-    const copy = { ...clone(animal), updatedAt: iso, source: "phone" };
+    const copy = markPhone(clone(animal), iso);
     const index = next.cattle.findIndex((item) => item.id === animal.id);
     if (index >= 0) next.cattle[index] = { ...next.cattle[index], ...copy };
     else next.cattle.push(copy);
   }
   for (const event of group.localEvents || []) {
-    const copy = { ...clone(event), updatedAt: iso, source: "phone" };
+    const copy = markPhone(clone(event), iso);
     const index = next.events.findIndex((item) => item.id === event.id);
     if (index >= 0) next.events[index] = copy;
     else next.events.push(copy);
   }
   for (const count of group.localCounts || []) {
-    const copy = { ...clone(count), at: iso, source: "phone" };
+    const copy = markPhone(clone(count), iso, "at");
     const index = next.paddockCounts.findIndex((item) => item.id === count.id);
     if (index >= 0) next.paddockCounts[index] = copy;
     else next.paddockCounts.push(copy);
