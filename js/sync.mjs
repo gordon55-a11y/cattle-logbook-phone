@@ -66,6 +66,13 @@ export function createSync({
     clashes: [],
     warning: "",
   };
+  let queue = Promise.resolve();
+
+  function enqueue(fn) {
+    const run = queue.then(fn, fn);
+    queue = run.catch(() => {});
+    return run;
+  }
 
   function stamp(book) {
     const copy = normalizeBook(book);
@@ -108,6 +115,20 @@ export function createSync({
     state.warning = "Could not reach the herd file. Your notes are still on this phone.";
   }
 
+  async function tryDrive(fn, { keepUnreadableWarning = false } = {}) {
+    try {
+      return { ok: true, value: await fn() };
+    } catch (error) {
+      if (keepUnreadableWarning && error?.name === "UnreadableBookError") {
+        state.warning = error.message;
+      } else {
+        noteReachError(error);
+      }
+      await persist();
+      return { ok: false, view: view() };
+    }
+  }
+
   function takeSaved(result) {
     const book = normalizeBook(result.body);
     state.base = clone(book);
@@ -146,7 +167,7 @@ export function createSync({
     await persist();
   }
 
-  async function init() {
+  async function initLocked() {
     const saved = await store.load();
     if (saved && saved.local) {
       state = saved;
@@ -185,28 +206,17 @@ export function createSync({
       await persist();
     }
     if (online()) {
-      try {
-        if (state.pending.length) await flush();
-        else await pull();
-      } catch (error) {
-        noteReachError(error);
-        await persist();
-      }
+      await tryDrive(() => (state.pending.length ? flushLocked() : pullLocked()));
     }
     return view();
   }
 
-  async function pull() {
+  async function pullLocked() {
     if (!online()) return view();
-    if (state.pending.length) return flush();
-    let stat;
-    try {
-      stat = await drive.stat();
-    } catch (error) {
-      noteReachError(error);
-      await persist();
-      return view();
-    }
+    if (state.pending.length) return flushLocked();
+    const statAttempt = await tryDrive(() => drive.stat());
+    if (!statAttempt.ok) return statAttempt.view;
+    const stat = statAttempt.value;
     if (stat.status === 404) return view();
     if (!stat.ok) return view();
     if (stat.etag === state.etag) {
@@ -216,14 +226,9 @@ export function createSync({
       await persist();
       return view();
     }
-    let got;
-    try {
-      got = await drive.get();
-    } catch (error) {
-      noteReachError(error);
-      await persist();
-      return view();
-    }
+    const getAttempt = await tryDrive(() => drive.get());
+    if (!getAttempt.ok) return getAttempt.view;
+    const got = getAttempt.value;
     if (!got.ok) return view();
     takeSaved({ body: got.body, etag: got.etag || stat.etag });
     state.warning = await namesWarning();
@@ -231,18 +236,13 @@ export function createSync({
     return view();
   }
 
-  async function flush() {
+  async function flushLocked() {
     if (!online()) return view();
-    if (!state.pending.length) return pull();
+    if (!state.pending.length) return pullLocked();
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      let stat;
-      try {
-        stat = await drive.stat();
-      } catch (error) {
-        noteReachError(error);
-        await persist();
-        return view();
-      }
+      const statAttempt = await tryDrive(() => drive.stat());
+      if (!statAttempt.ok) return statAttempt.view;
+      const stat = statAttempt.value;
       if (stat.status === 404) {
         throw new Error("The live book was not found. Nothing new was created.");
       }
@@ -252,14 +252,9 @@ export function createSync({
         return view();
       }
       if (stat.etag === state.etag) {
-        let put;
-        try {
-          put = await drive.put(stamp(state.local), stat.etag);
-        } catch (error) {
-          noteReachError(error);
-          await persist();
-          return view();
-        }
+        const putAttempt = await tryDrive(() => drive.put(stamp(state.local), stat.etag));
+        if (!putAttempt.ok) return putAttempt.view;
+        const put = putAttempt.value;
         if (put.ok) {
           takeSaved(put);
           state.warning = await namesWarning();
@@ -271,32 +266,17 @@ export function createSync({
         await persist();
         return view();
       }
-      let got;
-      try {
-        got = await drive.get();
-      } catch (error) {
-        if (error.name === "UnreadableBookError") {
-          state.warning = error.message;
-          await persist();
-          return view();
-        }
-        noteReachError(error);
-        await persist();
-        return view();
-      }
+      const getAttempt = await tryDrive(() => drive.get(), { keepUnreadableWarning: true });
+      if (!getAttempt.ok) return getAttempt.view;
+      const got = getAttempt.value;
       if (!got.ok) continue;
       const remoteBook = normalizeBook(got.body);
       const baseBook = state.base ? normalizeBook(state.base) : emptyBook();
       const merged = mergeBook(baseBook, state.local, remoteBook);
       const outcome = withholdGroups(merged, state.pending, remoteBook);
-      let put;
-      try {
-        put = await drive.put(stamp(outcome.book), got.etag);
-      } catch (error) {
-        noteReachError(error);
-        await persist();
-        return view();
-      }
+      const putAttempt = await tryDrive(() => drive.put(stamp(outcome.book), got.etag || stat.etag));
+      if (!putAttempt.ok) return putAttempt.view;
+      const put = putAttempt.value;
       if (put.ok) {
         takeSaved(put);
         state.clashes = [...state.clashes, ...outcome.groups];
@@ -319,8 +299,8 @@ export function createSync({
     return view();
   }
 
-  async function mutate(runner) {
-    if (!state.local) await init();
+  async function mutateLocked(runner) {
+    if (!state.local) await initLocked();
     const result = runner(state.local, { id: ids, now: now() });
     if (!result.ok) return { ...view(), ok: false, error: result.error };
     state.local = result.book;
@@ -335,18 +315,18 @@ export function createSync({
     });
     await persist();
     if (!online()) return { ...view(), ok: true, waiting: true };
-    await flush();
+    await flushLocked();
     return { ...view(), ok: true, waiting: state.pending.length > 0 && !state.clashes.length };
   }
 
-  async function dropClash(groupId) {
+  async function dropClashLocked(groupId) {
     state.clashes = state.clashes.filter((group) => group.id !== groupId);
     if (!state.clashes.length && String(state.warning).startsWith("Some notes")) state.warning = "";
     await persist();
     return view();
   }
 
-  async function reapplyClash(groupId) {
+  async function reapplyClashLocked(groupId) {
     const group = state.clashes.find((item) => item.id === groupId);
     if (!group) return { ...view(), ok: false, error: "That note is already gone." };
     state.local = reapplyGroup(state.local, group, now().toISOString());
@@ -362,20 +342,20 @@ export function createSync({
     });
     await persist();
     if (!online()) return { ...view(), ok: true, waiting: true };
-    await flush();
-    return { ...view(), ok: true, waiting: false };
+    await flushLocked();
+    return { ...view(), ok: true, waiting: state.pending.length > 0 && !state.clashes.length };
   }
 
   return {
-    init,
+    init: () => enqueue(initLocked),
     view,
-    pull,
-    flush,
-    dropClash,
-    reapplyClash,
-    logCalving: (input) => mutate((book, ctx) => logCalving(book, input, ctx)),
-    logTreatment: (input) => mutate((book, ctx) => logTreatment(book, input, ctx)),
-    logMovement: (input) => mutate((book, ctx) => logMovement(book, input, ctx)),
-    logCount: (input) => mutate((book, ctx) => logCount(book, input, ctx)),
+    pull: () => enqueue(pullLocked),
+    flush: () => enqueue(flushLocked),
+    dropClash: (groupId) => enqueue(() => dropClashLocked(groupId)),
+    reapplyClash: (groupId) => enqueue(() => reapplyClashLocked(groupId)),
+    logCalving: (input) => enqueue(() => mutateLocked((book, ctx) => logCalving(book, input, ctx))),
+    logTreatment: (input) => enqueue(() => mutateLocked((book, ctx) => logTreatment(book, input, ctx))),
+    logMovement: (input) => enqueue(() => mutateLocked((book, ctx) => logMovement(book, input, ctx))),
+    logCount: (input) => enqueue(() => mutateLocked((book, ctx) => logCount(book, input, ctx))),
   };
 }

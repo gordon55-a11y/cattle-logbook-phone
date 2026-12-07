@@ -210,9 +210,13 @@ function entryWord(n) {
   return n === 1 ? "entry" : "entries";
 }
 
+function isOnline() {
+  return typeof navigator === "undefined" || navigator.onLine !== false;
+}
+
 function statusLine() {
   if (!view) return "";
-  const offline = view.offline || navigator.onLine === false;
+  const offline = view.offline || !isOnline();
   const n = view.pending.length;
   const lines = view.pending.map((item) => `<span class="pending-item">${escapeHtml(item.text)}</span>`).join("");
   if (offline) {
@@ -877,7 +881,7 @@ function hasCachedBook(current = view) {
 }
 
 function signInWall() {
-  if (navigator.onLine === false) return false;
+  if (!isOnline()) return false;
   if (hasCachedBook()) return false;
   return Boolean(view?.needsSignIn);
 }
@@ -895,7 +899,7 @@ function reveal() {
 }
 
 async function quietToken() {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return null;
+  if (!isOnline()) return null;
   if (!auth || typeof auth.getToken !== "function") return null;
   try {
     return await auth.getToken();
@@ -906,7 +910,7 @@ async function quietToken() {
 
 async function resumeSignIn() {
   if (signingIn || !sync || mode !== "microsoft") return;
-  if (navigator.onLine === false) return;
+  if (!isOnline()) return;
   signingIn = true;
   try {
     if (!auth) {
@@ -939,7 +943,7 @@ async function resumeSignIn() {
 }
 
 async function askToSignIn() {
-  if (navigator.onLine === false) {
+  if (!isOnline()) {
     toast("No signal. Notes stay on this phone.");
     return;
   }
@@ -973,7 +977,7 @@ async function boot() {
       sync = createSync({
         drive,
         store: idbStore("cattle-phone-demo"),
-        online: () => navigator.onLine,
+        online: isOnline,
       });
       view = await sync.init();
       show("home");
@@ -996,12 +1000,12 @@ async function boot() {
     sync = createSync({
       drive,
       store: idbStore("cattle-phone-live"),
-      online: () => navigator.onLine !== false,
+      online: isOnline,
     });
     view = await sync.init();
     if (asideNote) view = { ...view, warning: asideNote };
     reveal();
-    if (navigator.onLine !== false) void resumeSignIn();
+    if (isOnline()) void resumeSignIn();
   } catch (error) {
     if (view && hasCachedBook()) {
       view = { ...view, warning: error.message || view.warning };
