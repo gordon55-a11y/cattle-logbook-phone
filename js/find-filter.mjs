@@ -1,12 +1,7 @@
-/** A–Z, with 2 before 10. */
 export function compareNames(a, b) {
   return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: "base" });
 }
 
-/**
- * Farms and paddocks on the active animals.
- * Paddocks for one farm are remembered so a filter does not scan the herd again.
- */
 export function indexPlaces(animals) {
   const farms = new Map();
   const paddocks = new Set();
@@ -32,6 +27,28 @@ export function indexPlaces(animals) {
     paddocksFor(farm) {
       if (!farm) return allPaddocks;
       return paddockByFarm.get(farm) || [];
+    },
+  };
+}
+
+export function snapshotPlaces(animals) {
+  const indexed = indexPlaces(animals);
+  const byFarm = {};
+  for (const farm of indexed.farms) byFarm[farm] = indexed.paddocksFor(farm);
+  return { farms: indexed.farms, paddocks: indexed.paddocks, byFarm };
+}
+
+export function placesFromSnapshot(saved) {
+  const farms = Array.isArray(saved?.farms) ? saved.farms : [];
+  const paddocks = Array.isArray(saved?.paddocks) ? saved.paddocks : [];
+  const byFarm = saved?.byFarm && typeof saved.byFarm === "object" ? saved.byFarm : {};
+  return {
+    farms,
+    paddocks,
+    paddocksFor(farm) {
+      if (!farm) return paddocks;
+      const list = byFarm[farm];
+      return Array.isArray(list) ? list : [];
     },
   };
 }
