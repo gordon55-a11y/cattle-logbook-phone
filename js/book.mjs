@@ -44,12 +44,19 @@ function snapshots(book, recordIds) {
 }
 
 function ok(book, summary, recordIds) {
-  return { ok: true, book, summary, recordIds, ...snapshots(book, recordIds) };
+  const touched = snapshots(book, recordIds);
+  for (const group of [touched.localCattle, touched.localEvents, touched.localCounts]) {
+    for (const record of group) {
+      if (record.source !== "phone") {
+        throw new Error(`Phone write ${record.id} must be stamped with markPhone().`);
+      }
+    }
+  }
+  return { ok: true, book, summary, recordIds, ...touched };
 }
 
-/** Marks a record the phone just created or changed. Other records are left alone. */
-function markPhone(record, iso) {
-  record.updatedAt = iso;
+export function markPhone(record, iso, timeField = "updatedAt") {
+  record[timeField] = iso;
   record.source = "phone";
   return record;
 }
@@ -79,36 +86,42 @@ export function logCalving(inputBook, input, ctx) {
     markPhone(mother, iso);
     recordIds.push(mother.id);
   }
-  book.cattle.push({
-    id: calfId,
-    tag: calfTag,
-    sex: calfSex,
-    breed: mother.breed || "",
-    farm: mother.farm || "",
-    paddock: mother.paddock || "",
-    dob: date,
-    status: "active",
-    deathDate: "",
-    motherId: mother.id,
-    notes: `Calf of ${mother.tag}`,
-    createdAt: iso,
-    updatedAt: iso,
-    source: "phone",
-  });
-  book.events.push({
-    id: eventId,
-    cattleId: mother.id,
-    date,
-    type: "calving",
-    value: null,
-    details: `Calf ${calfTag} added to herd`,
-    calfId,
-    calfTag,
-    calfSex,
-    createdAt: iso,
-    updatedAt: iso,
-    source: "phone",
-  });
+  book.cattle.push(
+    markPhone(
+      {
+        id: calfId,
+        tag: calfTag,
+        sex: calfSex,
+        breed: mother.breed || "",
+        farm: mother.farm || "",
+        paddock: mother.paddock || "",
+        dob: date,
+        status: "active",
+        deathDate: "",
+        motherId: mother.id,
+        notes: `Calf of ${mother.tag}`,
+        createdAt: iso,
+      },
+      iso
+    )
+  );
+  book.events.push(
+    markPhone(
+      {
+        id: eventId,
+        cattleId: mother.id,
+        date,
+        type: "calving",
+        value: null,
+        details: `Calf ${calfTag} added to herd`,
+        calfId,
+        calfTag,
+        calfSex,
+        createdAt: iso,
+      },
+      iso
+    )
+  );
   return ok(book, `Calving for ${mother.tag} · calf ${calfTag}`, recordIds);
 }
 
@@ -123,17 +136,20 @@ export function logTreatment(inputBook, input, ctx) {
   const note = String(input.note || "").trim();
   const iso = ctx.now.toISOString();
   const eventId = ctx.id();
-  book.events.push({
-    id: eventId,
-    cattleId: animal.id,
-    date,
-    type: "treatment",
-    value: null,
-    details: [what, note].filter(Boolean).join(" · "),
-    createdAt: iso,
-    updatedAt: iso,
-    source: "phone",
-  });
+  book.events.push(
+    markPhone(
+      {
+        id: eventId,
+        cattleId: animal.id,
+        date,
+        type: "treatment",
+        value: null,
+        details: [what, note].filter(Boolean).join(" · "),
+        createdAt: iso,
+      },
+      iso
+    )
+  );
   return ok(book, `Treatment for ${animal.tag} · ${what}`, [eventId]);
 }
 
@@ -158,21 +174,24 @@ export function logMovement(inputBook, input, ctx) {
   animal.farm = farm;
   animal.paddock = paddock;
   markPhone(animal, iso);
-  book.events.push({
-    id: eventId,
-    cattleId: animal.id,
-    date,
-    type: "movement",
-    value: null,
-    details: `Moved from ${fromLabel} to ${toLabel}`,
-    fromFarm: oldFarm,
-    toFarm: farm,
-    fromPaddock: oldPaddock,
-    toPaddock: paddock,
-    createdAt: iso,
-    updatedAt: iso,
-    source: "phone",
-  });
+  book.events.push(
+    markPhone(
+      {
+        id: eventId,
+        cattleId: animal.id,
+        date,
+        type: "movement",
+        value: null,
+        details: `Moved from ${fromLabel} to ${toLabel}`,
+        fromFarm: oldFarm,
+        toFarm: farm,
+        fromPaddock: oldPaddock,
+        toPaddock: paddock,
+        createdAt: iso,
+      },
+      iso
+    )
+  );
   return ok(book, `Move ${animal.tag} to ${toLabel}`, [animal.id, eventId]);
 }
 
@@ -190,18 +209,22 @@ export function logCount(inputBook, input, ctx) {
   const iso = ctx.now.toISOString();
   const countId = ctx.id();
   const note = String(input.note || "").trim().slice(0, 200);
-  book.paddockCounts.push({
-    id: countId,
-    farm,
-    paddock,
-    date,
-    total: cows + calves + bulls,
-    breakdown: { cows, calves, bulls },
-    note,
-    by: "Gordon",
-    at: iso,
-    source: "phone",
-  });
+  book.paddockCounts.push(
+    markPhone(
+      {
+        id: countId,
+        farm,
+        paddock,
+        date,
+        total: cows + calves + bulls,
+        breakdown: { cows, calves, bulls },
+        note,
+        by: "Gordon",
+      },
+      iso,
+      "at"
+    )
+  );
   return ok(book, `Count ${farm} · ${paddock} · ${cows + calves + bulls}`, [countId]);
 }
 
